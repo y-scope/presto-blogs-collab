@@ -6,6 +6,8 @@ Story: **Production result → one investigation → schema grouping and templat
 
 Central Velox narrative: **With an appropriate representation, evolving semi-structured data can fit naturally into typed, vectorized execution. Preserving the format's intelligence at the scan boundary makes that integration efficient.**
 
+Architectural framing: **The integration connects CLP's specialized execution with Velox's general-purpose execution.** CLP combines a columnar archive format, compression, and its own execution engine. Its Presto/Velox and DuckDB integrations connect those capabilities to broader SQL processing; this talk follows the Presto/Velox path.
+
 Two audience takeaways:
 
 - **The right storage representation makes dynamic data compatible with typed execution.**
@@ -13,21 +15,41 @@ Two audience takeaways:
 
 Frame this as extending a Velox-based system with specialized storage, not as redesigning Velox's core operators or claiming prior systems could not process dynamic data.
 
+Each slide has three sections: **Purpose** explains its motivation and place in the story; **Suggested slide content** contains the proposed on-screen material and visual direction; **Suggested narration** provides the spoken explanation. Technical notes and supporting sources are kept in the [knowledgebase](veloxcon-knowledge.md#slide-preparation-notes).
+
 ## Slide 1
 
 **CLP, Presto and Velox: PB-level Semi-structured Data Compression and Analytics for AI Agents**
 
 Time: 0:30. Speaker: Ding.
 
+**Purpose**
+
+Introduce the speakers and the practical question: how to compress and query large volumes of records whose fields change. Establish the problem before asking the audience to adopt the term “semi-structured,” then lead directly into production evidence.
+
+**Suggested slide content**
+
 - Ding Yuan — Co-founder and CEO, YScope
 - Jack Luo — Co-founder and Core CLP Author, YScope
 - VeloxCon China 2026
 
+**Suggested narration**
+
+> AI agents increasingly investigate problems through logs, events, and traces. These records have structure—but different services report different fields, and those fields change over time. How do we compress and query that data efficiently at petabyte scale?
+>
+> I'm Ding, presenting with Jack. We're co-founders of YScope. We'll show how CLP connects specialized compression and search with Presto and Velox, starting with Uber.
+
 ## Slide 2
 
-**A petabyte a day. Five query workers.**
+**A petabyte a day. Five Velox (Presto Native) query workers.**
 
 Time: 1:30. Speaker: Ding.
+
+**Purpose**
+
+Give the audience a concrete reason to care through Uber's scale, storage savings, and query fleet. Present the result before the mechanisms so the rest of the talk answers how it is possible, with agent usage establishing the workload's relevance.
+
+**Suggested slide content**
 
 - Uber ingests approximately 25 PB of logs each month; CLP reduces storage by about 97%.
 - Five Presto Native workers serve thousands of daily queries.
@@ -36,7 +58,7 @@ Time: 1:30. Speaker: Ding.
 
 Suggested visual: Four large figures: ~1 PB/day, ~97% storage reduction, 5 query workers, ~2-second mean latency. Below them: “Thousands of queries per day. More than half initiated by AI agents.”
 
-Suggested narration:
+**Suggested narration**
 
 > At Uber, CLP ingests roughly a petabyte of logs every day and reduces their storage footprint by about 97%. Five Presto Native workers serve thousands of daily queries, with an average response time of roughly two seconds. More than half of those queries come from AI agents.
 >
@@ -44,15 +66,17 @@ Suggested narration:
 >
 > What lets those five workers avoid examining almost all that data? Let's follow one investigation.
 
-Public reference for deployment scale, storage reduction, query fleet, and latency: [Presto integration blog](https://prestodb.io/blog/2026/11/11/one-lakehouse-many-file-formats-plugging-clp-into-presto/). The agent-query share comes from the deployment material, not this citation.
-
-Speaker note: The numerical results describe Uber's production workload. Five workers serve queries, not ingestion. The latency does not mean scanning a petabyte per query. Keep other deployment identities unnamed.
-
 ## Slide 3
 
 **One question, several record shapes**
 
 Time: 1:30. Speaker: Ding.
+
+**Purpose**
+
+Make changing paths, mixed types, and repeated text visible in four understandable records. Establish a running investigation that connects representation, SQL, execution, and agent discovery, avoiding a new example at every stage.
+
+**Suggested slide content**
 
 The agent's question: **“Which services are timing out, and what do their failures have in common?”**
 
@@ -71,7 +95,7 @@ Illustrative records, reused throughout the talk:
 
 Suggested visual: Highlight the two integer paths, the string-valued code, and the repeating message text. Keep implementation details off this slide so the audience first recognizes the problem.
 
-Suggested narration:
+**Suggested narration**
 
 > An agent is investigating timeouts across several services. It starts with a question, but it may not know which fields contain the evidence.
 >
@@ -79,9 +103,7 @@ Suggested narration:
 >
 > These properties extend beyond application logs. We encounter them in traces, metrics with evolving attributes, and agent sessions or tool-call records.
 >
-> We need to preserve that changing structure, compress the repetition, and find relevant evidence efficiently. How do we bring those evolving records into Velox's typed, vectorized execution without losing the storage format's advantages? Let's start with how CLP organizes these records.
-
-Speaker note: These are illustrative records, not a measured benchmark. The opening question describes an investigation; integer-only 504 search is one deliberate step, not a complete definition of every timeout.
+> How do we store these changing records compactly and search them efficiently? Let's start with how CLP organizes them.
 
 ## Slide 4
 
@@ -89,15 +111,21 @@ Speaker note: These are illustrative records, not a measured benchmark. The open
 
 Time: 2:00. Speaker: Ding.
 
+**Purpose**
+
+Deliver the first technical explanation: dynamic input can become fixed-schema internal tables through ingestion-time discovery. Show why grouping matters for typed access, pruning, and polymorphism before discussing how those columns reach Velox.
+
+**Suggested slide content**
+
 1. **Known schemas, typed scans.** Each internal table has a fixed schema recorded during ingestion. Queries use that metadata to locate typed columns.
 2. **Schema-based pruning.** Skip tables whose paths or types cannot satisfy the predicate.
 3. **Polymorphism without coercion.** Different stored types produce different schema groups. Typed searches access the appropriate columns directly.
 
-Suggested visual: Animate the four records into three internal Encoded Record Tables (ERTs), one per schema group. Records 1 and 2 share a group; records 3 and 4 have different schemas. Show each table's fixed schema, including its `service` and `message` columns. For an integer 504 search across error paths, highlight the integer columns in the first two groups and leave the string-code group unselected. Then narrow to `error.code` and show that only the first group remains relevant.
+Suggested visual: Animate the four records into three internal Encoded Record Tables (ERTs), one per schema group. Records 1 and 2 share a group; records 3 and 4 have different schemas. Above the tables, show the archive's schema tree with the paths and stored types, and arrows to their corresponding table columns. Show each table's fixed schema, including its `service` and `message` columns. For an integer 504 search across error paths, trace the tree-to-column arrows into the first two groups and leave the string-code group unselected. Then narrow to `error.code` and show that only the first group remains relevant.
 
 Key message: **No predefined schema required. No per-record schema discovery at query time.**
 
-Suggested narration:
+**Suggested narration**
 
 > The incoming data does not need a predefined schema, but that does not mean its schema remains unknown until query time. CLP discovers the structure during ingestion and records it explicitly.
 >
@@ -107,13 +135,17 @@ Suggested narration:
 >
 > Next, let's look at how CLP compresses and searches the strings in those columns.
 
-Speaker note: This is the main technical reveal. The archive's schema tree records paths and types and lets the reader locate relevant ERTs and columns. Avoid categorically saying “no schema-on-read,” which can also describe engine-level interpretation or exposure of fields. No coercion is needed for typed access preserving stored types; queries requesting conversion or mixed-type operations may still need conversion logic. The illustrated grouping and scans describe consolidated CLP archives; fresh ingestion uses a separate representation. Wildcard-path search is supported, but any displayed `*.error.* = 504` is illustrative search intent, not portable SQL syntax. Pruning follows the predicate's stored-type semantics.
-
 ## Slide 5
 
 **Separate repeated text from changing values.**
 
 Time: 1:30. Speaker: Ding.
+
+**Purpose**
+
+Show why columnar organization alone is only part of CLP's design: recurring text can also become shared storage and shared search work. Together with schema grouping, this establishes the compression-and-search principle and gives Jack a concrete representation to connect to SQL execution.
+
+**Suggested slide content**
 
 Reuse the two messages:
 
@@ -139,7 +171,7 @@ s0                             3b7d0a41
 
 Suggested visual: Two messages become one template entry plus encoded variable values. Trace a pattern match from that entry to the template-ID column.
 
-Suggested narration:
+**Suggested narration**
 
 > Grouping gives us typed columns. But strings inside those columns still contain a lot of repetition.
 >
@@ -149,11 +181,11 @@ Suggested narration:
 >
 > If the query asks for a particular request ID, we also check the variable values. The representation supports both the recurring pattern and the specific evidence.
 >
+> This is the common idea behind both mechanisms. CLP designs its representation for both compression and efficient search. Schema groups tell us which columns can contain a match. Templates let us search repeated text once per dictionary, then scan compact IDs.
+>
 > We now have known schemas, typed columns, and encoded message patterns. How do we make Presto and Velox use them?
 
-Key message: **Repeated text becomes shared storage—and shared search work.**
-
-Speaker note: The diagram simplifies variable encoding. Template matching happens within each dictionary being searched; it is not one global match across the entire dataset. This pattern leaves the variable unrestricted; other patterns may also require variable checks. Searching encoded data still involves decoding where needed. Hand off to Jack after the closing question.
+Key message: **CLP designs its representation for both compression and efficient search.**
 
 ## Slide 6
 
@@ -161,9 +193,15 @@ Speaker note: The diagram simplifies variable encoding. Template matching happen
 
 Time: 2:00. Speaker: Jack.
 
+**Purpose**
+
+Bridge Ding's storage explanation to a query the audience can read. Explain how today's connector supplies known expression types and preserves field/type intent despite Presto's lack of an engine-level Variant type, then carry that exact query into execution.
+
+**Suggested slide content**
+
 - **Today:** Presto has no engine-level Variant type. UDFs bundled with the CLP connector provide typed access to dynamic fields.
 - **Execution:** planning rewrites these calls into typed references and pushes supported filters to CLP.
-- **Preserve intent:** the path and stored type reach the specialized scan; a future Variant interface should retain this capability.
+- **Preserve intent:** the path and stored type reach the specialized scan.
 
 After identifying `error.code` as one relevant path, inspect its integer errors:
 
@@ -177,7 +215,7 @@ GROUP BY 1;
 
 Suggested visual: Highlight each accessor and trace “Path + stored type → typed reference → CLP scan.” Carry this exact query into slide 7.
 
-Suggested narration:
+**Suggested narration**
 
 > Presto does not yet support an engine-level Variant type. CLP therefore provides typed access to dynamic fields through user-defined functions bundled with the connector.
 >
@@ -187,21 +225,25 @@ Suggested narration:
 >
 > First, let's follow this query into CLP and Velox.
 
-Speaker note: The BIGINT accessor selects a typed field, not arbitrary strings converted into integers. The SQL shown covers the discovered `error.code` path; it does not demonstrate wildcard syntax. Investigating `response.error.code` requires another path-aware query or the supported broader search interface. Future wildcard predicates need defined semantics, such as whether any matching field satisfying the condition is sufficient. Syntax alone does not guarantee pushdown. The future discussion is a design goal, not a claim about an announced Presto release.
-
 ## Slide 7
 
 **Preserve specialized scans. Feed typed vectors into Velox.**
 
 Time: 2:30. Speaker: Jack.
 
-- **CLP:** schema pruning, template matching, filtering, and selective column scans.
-- **Velox:** processes returned vectors, evaluates remaining expressions, and executes joins and aggregations.
+**Purpose**
+
+Answer the central VeloxCon question: what does this representation enable at the execution boundary? Trace CLP's specialized execution into typed Velox vectors and distributed relational processing, demonstrating why the integration preserves CLP's search capabilities while enabling broader analytics.
+
+**Suggested slide content**
+
+- **CLP's execution engine:** schema pruning, template matching, filtering, and selective column scans.
+- **Velox execution:** processes returned vectors, evaluates remaining expressions, and executes joins and aggregations.
 - **Presto:** plans and coordinates distributed execution, including exchanges and global aggregation across workers.
 
 Suggested visual: Build the diagram in two stages.
 
-1. Follow the running query through CLP schema/template filtering → required values materialized into typed Velox vectors → partial aggregation → exchange → final aggregation. Show the result beside the final operator.
+1. Label the two execution regions “CLP specialized execution” and “Velox general-purpose execution.” Follow the running query through CLP schema/template filtering → required values materialized into typed Velox vectors → partial aggregation → exchange → final aggregation. Show the result beside the final operator.
 2. Add another connector's source and a join as an extension of the example, demonstrating how CLP results participate in broader relational execution.
 
 Keep file pruning as a small annotation for eligible metadata predicates. Leave the fresh-snapshot/consolidation diagram in backup B6. The main visual should make the boundary between specialized scans and general-purpose execution clear.
@@ -214,25 +256,21 @@ Result for the four illustrative records:
 
 This answers one targeted question. The payments record uses another path, and the string-valued error needs a different predicate.
 
-Suggested narration:
+**Suggested narration**
 
-> Semi-structured data arrives with changing schemas, but that does not mean every stage of execution must handle it as an unpredictable collection of objects. CLP captures that structure during ingestion and organizes the data into typed columns, making it a natural fit for Velox's execution model.
+> CLP includes its own execution engine alongside its archive format and compression. This integration connects CLP's specialized execution with Velox's general-purpose execution.
 >
-> Compatibility alone is not enough. CLP selects schema groups, matches templates, and filters the relevant encoded columns before materializing the required results into typed Velox vectors. The scan preserves information and optimizations that downstream operators may no longer see after decoding.
+> Let's follow the query. CLP uses the schema tree to select the integer `error.code` columns, matches the message pattern against templates, and filters the relevant encoded values.
 >
-> Those vectors enter the normal execution pipeline. Velox evaluates remaining expressions and performs relational operations such as joins and aggregations. Presto plans and coordinates that work across workers.
+> Only the required values from matching records are materialized into typed Velox vectors. This is the important boundary: CLP uses its schema and template knowledge before materialization, when those optimizations are available to the specialized reader.
 >
-> Our example counts errors by service. Workers can compute partial counts, exchange those results, and combine them into global counts. For our four records, the result is checkout with two matches. This answers one targeted question: the payments record uses another path, and the string-valued error needs a different predicate.
+> Velox then evaluates remaining expressions and runs ordinary relational operators. Workers compute partial counts; Presto coordinates the exchange and final aggregation across workers.
 >
-> We can also extend the investigation by joining these failures with deployment records, service ownership, or business data accessed through other connectors. Each source uses its own scan path, and Presto and Velox bring the results together.
+> The result is checkout with two matches. This is one targeted step in the investigation. The payments record uses another path, and the string-valued error needs a different predicate.
 >
-> CLP's specialized scans also support cross-field value and text searches, allowing an investigation to begin before the user knows the relevant field paths. We'll return to exploring those keys and structures in the agent-discovery section.
->
-> CLP provides efficient access to semi-structured data; the integration makes that data available to distributed analytics across the lakehouse.
+> The same vectors can participate in joins with deployment records or business data from another connector. Each source keeps its specialized scan; Presto and Velox bring the results together.
 >
 > The next challenge is making this execution path deployable as a plugin.
-
-Speaker note: The example omits time/service restrictions for readability; do not depict its error/message predicates as automatically pruning files through the metastore. A time range or other supported metadata filter can eliminate files before opening them. Keep the CLP-engine-to-Velox handoff explicit. CLP-S column streams are independently addressable, but do not necessarily have separate compression frames. Frame decompression can stop early, and column encodings can provide periodic restart points, for example in delta-encoded columns. Access need not decompress an entire frame or decode all values. Distinguish bytes fetched, frame decompression, column decoding, and materialized values; neither column-exclusive I/O nor arbitrary compressed seeking follows automatically. CLP columns are not themselves Velox vectors; compatible types and columnar access do not imply zero-copy or identical encodings. Decoding and materialization may be needed. Uber demonstrates production performance for the combined system, not a benchmark isolating column-to-vector mapping. Unknown fields broaden candidate columns; arbitrary substrings may require checking templates, variables, and their combinations, not just a single template-ID lookup. Use “cross-field search” rather than “global search” to distinguish it from global aggregation. Freshness, TopN, and the scoped 200,000× record-reduction measurement are in backup.
 
 ## Slide 8
 
@@ -240,7 +278,13 @@ Speaker note: The example omits time/service restrictions for readability; do no
 
 Time: 2:00. Speaker: Jack.
 
-- **Before:** native connectors required integration into the Presto/Velox source trees.
+**Purpose**
+
+Explain how the execution path becomes an independently packaged connector that can be deployed. Place this after the scan walkthrough so opaque handles and native plugins solve a concrete integration problem, and show the reusable contribution to Presto Native.
+
+**Suggested slide content**
+
+- **Before:** Presto Native connectors required source-tree integration.
 - **Now:** the coordinator and native workers load separately packaged connector plugins.
 - **The bridge:** connector-owned codecs carry handles across the Java/C++ boundary.
 
@@ -258,7 +302,7 @@ Presto Java coordinator                 Presto Native worker
 
 Below the diagram: **CLP is the first connector to use this path end to end. Required changes shipped in Presto 0.299.**
 
-Suggested narration:
+**Suggested narration**
 
 > We have shown how CLP's scans feed Velox execution. But making that work was only part of the integration challenge. We also wanted to ship and deploy the connector independently.
 >
@@ -274,22 +318,33 @@ Suggested narration:
 
 Key message: **A new storage format can bring its specialized scans into Presto without embedding its connector implementation in the engine's source trees.**
 
-Speaker note: Loading occurs at startup, not arbitrary hot reload. Credit Tim Meehan and the Presto community alongside YScope and Uber. Keep serialization details in backup.
-
 ## Slide 9
 
 **Let type intent survive from SQL to the scan**
 
 Time: 2:00. Speaker: Jack.
 
-- The storage knows which values are integers. SQL must be able to preserve that intent.
-- Selecting stored integers differs from converting strings or floating-point values to integers.
-- Filters and aggregations both need explicit mixed-type, missing-field, and null semantics.
-- A future Variant interface should support exact and wildcard paths, stored-type selection, and explicit conversion, preserving that intent through planning to the connector.
+**Purpose**
 
-Suggested visual: Reuse `CLP_GET_BIGINT('error.code') = 504` from the running query. Beside it, show `SUM(CLP_GET_BIGINT('latency_ms'))` as an aggregation example when that field exists. Trace path + stored type → planner → connector → typed scan.
+Turn the working typed-access example into requirements for a future engine interface. Explain why paths, stored-type selection, and explicit conversion must survive planning, then hand back to Ding with the question of how an agent discovers what to request.
 
-Speaker note: These current CLP expressions illustrate the requirement, not proposed standard Variant syntax. Such semantics should work across schema-specific tables, wide column layouts, and binary representations. Syntax alone does not guarantee pushdown. The engineering question is how the engine preserves this information so each format can use its best access path.
+**Suggested slide content**
+
+- **Paths:** address a known field or search across matching paths.
+- **Stored types:** select integer values without automatically converting other types.
+- **Explicit conversion:** request coercion when the query needs it.
+
+Suggested visual: Reuse `CLP_GET_BIGINT('error.code') = 504` from the running query. Contrast “Select stored integers” with “Convert values to integers” as two different requests, without inventing future SQL syntax. Trace path + stored type + conversion intent → planner → connector → scan. Label this as requirements for a future Variant interface.
+
+**Suggested narration**
+
+> Today's typed functions carry a field path and stored type into the scan. A future Variant interface should preserve that ability while making dynamic data easier to query.
+>
+> Selecting values stored as integers is a different request from converting strings or floating-point values into integers. Both are useful, but the engine needs to keep that distinction through planning so the connector can choose the appropriate access path.
+>
+> The interface should also let us name an exact path or search across matching paths. These requirements apply to aggregations as well as filters: which stored types participate, which values are converted, and how missing fields and nulls behave must be defined.
+>
+> These semantics should work with schema-specific tables, wide columns, or binary values. The engine preserves the request; each reader decides how best to execute it. Syntax alone is not enough—the information must reach the scan.
 
 Handoff to Ding: “These interfaces let an agent express what it wants to find. But how does it discover which fields, types, and patterns are available? Ding will bring us back to the investigation we started with.”
 
@@ -298,6 +353,12 @@ Handoff to Ding: “These interfaces let an agent express what it wants to find.
 **Help agents discover what to ask.**
 
 Time: 2:00. Speaker: Ding.
+
+**Purpose**
+
+Return to the opening investigation and show why executing one fast query is not the whole task. Use the original records to illustrate how existing structural information could guide follow-up queries through discovery interfaces under development, closing the agent story with a concrete next step.
+
+**Suggested slide content**
 
 Return to the opening question: **“Which services are timing out, and what do their failures have in common?”**
 
@@ -312,25 +373,23 @@ Both lead into the same loop: **Discover → query → inspect patterns and reco
 - That metadata can help agents identify relevant fields and recurring events.
 - We are developing discovery interfaces to make this information directly accessible to agents.
 
-Suggested visual: Place the two starting points above one investigation loop. Label existing metadata and search capabilities separately from discovery interfaces under development.
+Suggested visual: Use the original four records in an illustrative three-step workflow: (1) the first query returns `checkout | 2`; (2) structure discovery reveals integer `response.error.code` and string-valued `error.code`; (3) the agent queries those paths/types separately and inspects the supporting records. Show the shared message template beside the checkout records. Label the discovery workflow as proposed, using existing metadata and search capabilities with interfaces under development. A small alternate entry arrow shows “Start with a clue → cross-field search.”
 
-Suggested narration:
+**Suggested narration**
 
 > We started with an agent asking which services were timing out. We've now seen how to execute its queries efficiently. The next opportunity is to help it decide what to ask.
 >
-> One starting point is structure. What keys exist in this service's data? How are they nested? Which error fields contain integers, and which contain strings or objects?
+> Our first query found two checkout records. But it did not examine every way these services report failures. In this proposed discovery workflow, the agent learns that there is another integer path, `response.error.code`, and that `error.code` also has string values.
 >
-> Another starting point is a clue. The agent may know a request ID or a message fragment without knowing its field name. Cross-field search can find the evidence, after which the agent can inspect its structure and narrow the investigation.
+> It can then query those paths and types separately and inspect the underlying records. The payments record becomes a lead to investigate; finding another 504 does not establish that it has the same cause. For the checkout messages, the shared template exposes the repeated pattern while the individual records preserve the evidence.
 >
-> CLP already captures paths, types, schema groups, and string templates for compression and execution. We are developing interfaces that expose this information for discovery, so agents can use it to formulate queries and understand results.
+> An investigation can also start with a clue, such as a request ID or message fragment, before the field name is known. CLP's cross-field search can locate that evidence, after which the agent can inspect its structure and narrow the search.
 >
-> Templates offer another useful view. Instead of examining many messages that differ only in request IDs, the agent could inspect their shared pattern, then retrieve individual records as evidence.
+> CLP already captures paths, types, schema groups, and templates for compression and execution. We are developing discovery interfaces to expose this information directly to agents.
 >
 > The goal is a loop: discover what exists, query it, inspect the evidence, and decide what to ask next.
 
 Key message: **The structure used to accelerate execution can also guide the investigation.**
-
-Speaker note: Agents already issue production SQL queries today. Proposed `SCHEMA()`, `PATTERN()`, and `SEMANTIC()` interfaces are not a deployed API claim. Metadata for an archive describes candidate structure; determining exactly which schemas or patterns occur in an arbitrarily filtered result may require query execution. Do not claim measured agent accuracy or token savings.
 
 ## Slide 11
 
@@ -338,23 +397,32 @@ Speaker note: Agents already issue production SQL queries today. Proposed `SCHEM
 
 Time: 0:30. Speaker: Ding, with both speakers for Q&A.
 
-- **The right representation:** evolving records become fixed-schema typed columns.
-- **The right scan boundary:** schema and template intelligence reduce work before Velox materialization.
-- **The broader opportunity:** preserve this structure through engine and agent interfaces.
+**Purpose**
+
+Leave the audience with two linked ideas: representation serves compression and search, and specialized execution connects naturally to Velox through typed vectors. Close without introducing another mechanism, and provide a clear route to the article and connector.
+
+**Suggested slide content**
+
+- **CLP designs its representation for both compression and efficient search.**
+- **Specialized scans preserve those benefits; typed vectors bring the results into Velox execution.**
 - Read more: [One Lakehouse, Many File Formats: Plugging CLP into Presto](https://prestodb.io/blog/2026/11/11/one-lakehouse-many-file-formats-plugging-clp-into-presto/)
 - Try it: [Open-source connector](https://github.com/y-scope/clp-plugin-presto-connector)
 
 Suggested visual: Keep the takeaways prominent, with a small “Read more / Try it” area. A QR code can link directly to the published Presto article. Do not include the unpublished deployment blog as a public resource.
 
-Suggested narration:
+**Suggested narration**
 
-> Dynamic input does not have to mean dynamic interpretation throughout execution. CLP organizes evolving records into typed columns and preserves specialized search inside the scan. Velox then processes the results through its normal operators. The same structural information can also help agents decide what to ask next. You can read more in our Presto integration blog on prestodb.io and try the open-source connector.
-
-Speaker note: Close the opening question: selective execution helps explain the small query fleet; the production result also includes metastore pruning and eligible TopN optimizations. It is not a benchmark attributing all gains to one mechanism. Avoid claiming that semi-structured data was previously unsuitable for Velox; the audience includes engineers already working on dynamic-schema systems.
+> CLP designs its representation for both compression and efficient search. Specialized scans use that representation to reduce work, then feed typed vectors into Velox's normal operators. The same structural information can help agents decide what to ask next. Read more in our Presto integration blog and try the open-source connector.
 
 ## Backup material
 
 ### B1 — Parquet already supports semi-structured data. What is different?
+
+**Purpose**
+
+Answer the likely question about Variant and shredding by distinguishing data support from columnar coverage and search behavior. Keep the comparison in backup so it can address audience concerns without interrupting the main CLP example.
+
+**Suggested slide content**
 
 - Yes. Variant preserves heterogeneous records, and shredding makes selected fields columnar.
 - A fully shredded field can support direct column reads, compression, and data skipping.
@@ -365,11 +433,17 @@ Suggested visual: Use the three records from backup B2. Show `error` shredded as
 
 Takeaway: **Accepting dynamic data and making its fields efficiently searchable are different design questions.**
 
-Speaker note: Do not claim Parquet cannot handle semi-structured data, that shredding must be manual, or that CLP always wins. A reader can avoid binary values when the shredded columns satisfy the query. CLP's distinction also includes string-template encoding and search, beyond columnar coverage.
+**Suggested narration**
 
-Source: [Parquet Variant shredding specification](https://github.com/apache/parquet-format/blob/master/VariantShredding.md).
+> Parquet supports heterogeneous data through Variant, and shredding can make selected fields directly columnar. The question is how much of the data the selected fields and types cover. Values outside that layout remain in binary form. CLP groups records by their observed schemas and also uses string templates for search. The distinction is how the representation supports the particular query, not whether either format can accept semi-structured data.
 
 ### B2 — What changes when the same field has several types?
+
+**Purpose**
+
+Make B1's coverage distinction concrete through one explicit shredding choice and three stored types. Explain when both layouts can use typed columns and when mixed-type access changes the work, rather than asserting a universal performance advantage.
+
+**Suggested slide content**
 
 ```jsonl
 {"error":504}
@@ -386,11 +460,17 @@ Source: [Parquet Variant shredding specification](https://github.com/apache/parq
 - CLP's schema tree distinguishes paths and types and identifies the corresponding groups.
 - A known-path integer search can benefit from either layout. Mixed-type and unknown-path searches expose the difference in coverage.
 
-Speaker note: This is one explicit shredding choice, not every possible Parquet layout. Wildcard queries must account for matching paths in unshredded values unless metadata or other guarantees exclude them. A columnar layout still needs engine support to realize its benefit. The example covers scalar/object fields; explain array handling separately if asked.
+**Suggested narration**
 
-Source: [Parquet Variant shredding specification](https://github.com/apache/parquet-format/blob/master/VariantShredding.md); CLP archive and scan examples in the Presto blog.
+> Here we have deliberately shredded error as an integer. That puts 504 in a typed column, while the string and object values remain in binary form. CLP places these records in different schema groups, with typed columns for each observed path and type. An integer-only search at a known path can benefit from either layout. Reading mixed types or searching across unknown paths makes the difference in columnar coverage more relevant.
 
 ### B3 — Alibaba already demonstrated schema-free analysis. How does CLP differ?
+
+**Purpose**
+
+Connect the talk to a prior VeloxCon presentation that this audience may know. Acknowledge shared dynamic-schema goals while comparing documented representation and query semantics, keeping unverified implementation details out of the comparison.
+
+**Suggested slide content**
 
 **Alibaba Cloud's 2025 presentation**
 
@@ -406,13 +486,17 @@ Source: [Parquet Variant shredding specification](https://github.com/apache/parq
 
 Takeaway: **Dynamic-schema support is shared ground. The representation and query semantics determine how it executes.**
 
-Speaker note: Their example turns `SUM(a)` into access with `CAST(a AS DOUBLE)`. Our typed accessor expresses stored-type selection rather than that conversion request. This is a comparison of the illustrated interfaces, not a claim that their system cannot expose other semantics. The slide does not establish their exact mixed-type encoding, template encoding, or wildcard-path execution; do not infer those are absent or claim a performance advantage over SLS without measurements.
+**Suggested narration**
 
-Source: Bin Wang and Adong Fan, [Presto and Velox in Alibaba Cloud Log Analytics Service and AI related work](https://github.com/antgroup/VeloxCon/blob/main/2025/11-%E8%8C%83%E9%98%BF%E5%86%AC%E3%80%81%E7%8E%8B%E5%BD%AC.pdf), PDF page 17, “Schema-Free Analysis.”
-
-Research note: SLS also documents automatic top-level field indexing and typed JSON extraction functions. Neither automatic discovery nor typed function syntax alone distinguishes CLP. Physical schema scope and combined-column encoding remain unconfirmed; see the [research notes](alibaba-schema-research.md).
+> Alibaba's previous presentation already demonstrated schema-free analysis, so automatic discovery alone is not the distinction. Their illustrated planning path infers expression types and inserts casts where needed. Our example explicitly selects a stored path and type, which the connector carries into CLP's schema-grouped scans. These are different illustrated choices for representing and querying dynamic data; the presentation does not establish every detail of their storage or search implementation.
 
 ### B4 — If both are columnar, why do string templates matter?
+
+**Purpose**
+
+Explain the additional search opportunity beyond typed column scans by contrasting whole-message dictionaries with shared templates. Expand slide 5 when the audience asks why compression structure can reduce pattern-matching work.
+
+**Suggested slide content**
 
 ```text
 request 9f2c1e7a timed out
@@ -429,11 +513,17 @@ variables: 9f2c1e7a, 3b7d0a41
 
 Takeaway: **CLP reuses repeated text for search as well as compression.**
 
-Speaker note: A reader can search a whole-string dictionary rather than evaluate every row's decoded text. The distinction is the number and structure of dictionary entries being searched. Template matching is not constant-cost arbitrary regex search, and high template diversity can reduce this advantage. Schema grouping also introduces metadata and group-management costs; universal speedup requires evidence, not just a layout diagram.
+**Suggested narration**
 
-Source: CLP representation and pattern-search discussion in the Presto blog and its linked OSDI paper.
+> A whole-string dictionary can avoid matching the same message repeatedly, but messages with different request IDs are still distinct entries. CLP separates the common template from those IDs. For this pattern, we can match the template and then scan its IDs. A query constraining the request ID also needs variable checks. The benefit comes from sharing search work across messages with the same recurring structure.
 
 ### B5 — Nested structure guides the search
+
+**Purpose**
+
+Show how schema metadata helps when a value's path is unknown or varies between records. Extend the main known-path query to wildcard-path search while distinguishing the benefit of structure-guided execution from nested-data support alone.
+
+**Suggested slide content**
 
 ```jsonl
 {"response":{"error":{"code":504}}}
@@ -450,11 +540,17 @@ Suggested visual: Highlight the two integer paths in the schema tree and their c
 
 Takeaway: **Structure tells the reader where to search and which groups it can skip.**
 
-Speaker note: Nested JSON and array operations also exist in other systems. Explain how CLP uses structure, rather than claiming exclusive support. Keep arrays in the workload discussion; before adding an array execution example, verify the chosen encoding, element access, same-element predicate semantics, and connector exposure. Do not imply that every array element in every encoding has its own independently scanned column.
+**Suggested narration**
 
-Source: CLP schema-tree and physical-scan examples in the Presto blog. Alibaba's [JSON guide](https://developer.aliyun.com/article/1675299) also documents nested extraction and array operations.
+> Sometimes we know the value we want but not its exact path. CLP can resolve matching paths and stored types through the schema tree, identify the relevant internal tables, and scan their integer columns. In this example, the string-valued code does not participate in an integer-only search. Nested-data support is common; the point here is how the recorded structure guides selective execution.
 
 ### B6 — Keep fresh data searchable and older data compact
+
+**Purpose**
+
+Answer how ingestion freshness coexists with the schema-grouped archives shown in the main talk. Separate recent snapshots from consolidated storage so the archive explanation does not imply that new data must wait for consolidation before it can be queried.
+
+**Suggested slide content**
 
 - Collectors incrementally compress incoming records into Key-Value Intermediate Representation (KV-IR).
 - Flushed snapshots become queryable through metastore updates.
@@ -464,7 +560,67 @@ Source: CLP schema-tree and physical-scan examples in the Presto blog. Alibaba's
 
 Suggested visual: Show fresh snapshots and background consolidation joining the metastore and query path. Keep this ingestion detail in backup so slide 7 can focus on the scan-to-vector boundary.
 
-Speaker note: Typical end-to-end freshness is 30 seconds to a few minutes, not immediate visibility at event emission. Distinguish fresh KV-IR from the columnar archive layout used in the main scan walkthrough.
+**Suggested narration**
+
+> Fresh data does not have to wait for a consolidated archive. Collectors write compressed intermediate snapshots, and metastore updates make those snapshots queryable. Background consolidation later builds the schema-grouped archives we have discussed. The connector can query both representations. This separates the freshness requirement from the work of organizing older data for compact storage and columnar search.
+
+### B7 — Exploring CLP on Nimble
+
+**Purpose**
+
+Provide concrete evidence for a constructive discussion with Nimble authors about composing storage and encoding capabilities. Show what the prototype established and what it did not, motivating reader-integration questions without presenting it as a performance win or a Velox benchmark.
+
+**Suggested slide content**
+
+- Preserve CLP's schema groups, string templates, dictionaries, and search semantics.
+- Store encoded streams through Nimble's tablet APIs; selectively reuse native integer encodings.
+- Prototype validated on 901,116 MongoDB records (326.4 MB JSON).
+- Adaptive archive: 1.28% larger than Rust CLP baseline; no demonstrated query-performance improvement.
+- Next question: How can Nimble and Velox consume these encodings while preserving CLP's selective search?
+
+Suggested visual: Show two connected paths:
+
+```text
+Write: CLP ingestion + encodings → optional native integer encodings → Nimble tablet
+Read:  Nimble stream lookup → CLP adapter + specialized search → DuckDB results
+```
+
+Label the read path “Prototype.” Put “Future: deeper Nimble/Velox reader integration” beside a separate dashed arrow, so the diagram does not imply that Velox was tested.
+
+Takeaway: **The prototype demonstrates composition. Performance benefits remain to be established.**
+
+**Suggested narration**
+
+> We explored whether CLP's representation could compose with Nimble. The prototype preserved CLP's search semantics and selectively reused Nimble encodings. It did not improve performance on this sample. The interesting next step is deeper reader integration—preserving useful encoded representations through filtering, instead of introducing conversion and copying.
+
+### B8 — Smaller archives can require more query work
+
+**Purpose**
+
+Use the OpenZL-inspired experiment to explain why searchable storage must evaluate encoding choices against query costs as well as size. Complement B7's container-composition lesson with an encoding tradeoff that makes CLP's compression-and-search design goal tangible.
+
+**Suggested slide content**
+
+- OpenZL exploration revealed a useful composition: deltas → dictionary of deltas → byte-plane IDs → compression.
+- CLP adapted it into a native encoding candidate, using Zstd without an OpenZL dependency.
+- On one MongoDB sample, the complete archive became **10.0% smaller**.
+- Several selective queries became slower; SQL-process peak memory increased.
+- Encoding selection should consider how the data will be searched, as well as its compressed size.
+
+Suggested visual: Contrast two representations of a numeric column:
+
+| Representation | Searching for an absolute value |
+| --- | --- |
+| Dictionary of values | Find matching dictionary IDs, then scan IDs |
+| Dictionary of deltas | Look up changes and accumulate them from restart values |
+
+Below the comparison: “Sample archive: 636.6 kB → 572.7 kB. Smaller storage did not mean uniformly cheaper queries.” Label this as a Rust CLP/DuckDB experiment, not an Uber or Velox measurement.
+
+Takeaway: **CLP designs its representation for both compression and efficient search. An encoding must be evaluated for both.**
+
+**Suggested narration**
+
+> OpenZL helped us discover a better combination of familiar techniques. We incorporated that combination into CLP and obtained a smaller archive. But some queries became slower: a dictionary of changes is less directly useful for searching absolute values. This is why searchable storage must evaluate an encoding by the query work it enables or introduces.
 
 ### Production measurement scope
 
