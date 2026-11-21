@@ -113,9 +113,19 @@ Time: 2:00. Speaker: Ding.
 
 **Purpose**
 
-Deliver the first technical explanation: dynamic input can become fixed-schema internal tables through ingestion-time discovery. Show why grouping matters for typed access, pruning, and polymorphism before discussing how those columns reach Velox.
+Establish that CLP's contribution extends beyond flexible schemas: it designs storage and execution together for compact storage and efficient search. Use schema grouping as the first concrete mechanism, showing its benefits for typed access, pruning, and polymorphism before discussing how those columns reach Velox.
 
 **Suggested slide content**
+
+**CLP is a storage and query system for semi-structured data.** It combines a columnar archive format, compression, and specialized execution.
+
+Opening frame: **CLP designs storage and execution together for semi-structured data.**
+
+- **Represent evolving data:** discover schemas and preserve stored types.
+- **Store it compactly:** encode recurring structure, templates, and values.
+- **Search it efficiently:** skip irrelevant data and reduce fetching, decoding, and materialization.
+
+Then reveal schema grouping as the first mechanism. Replace the opening bullets with the grouping diagram and its three benefits, rather than displaying both lists together:
 
 1. **Known schemas, typed scans.** Each internal table has a fixed schema recorded during ingestion. Queries use that metadata to locate typed columns.
 2. **Schema-based pruning.** Skip tables whose paths or types cannot satisfy the predicate.
@@ -127,6 +137,8 @@ Key message: **No predefined schema required. No per-record schema discovery at 
 
 **Suggested narration**
 
+> CLP is a storage and query system for semi-structured data. Handling changing schemas is only the starting point. It also has to store the data compactly and make it efficient to search. The representation determines what we can skip, which bytes we fetch, and what we must decode. CLP therefore designs its storage and execution together. Let's start with how it organizes the records.
+>
 > The incoming data does not need a predefined schema, but that does not mean its schema remains unknown until query time. CLP discovers the structure during ingestion and records it explicitly.
 >
 > Records with the same schema go into the same internal table. Each table therefore has a known, fixed schema and typed columns. At query time, the reader uses that schema rather than navigating individual JSON objects to discover their structure. The archive's schema tree records the paths and types and lets the reader locate the corresponding tables and columns.
@@ -189,19 +201,19 @@ Key message: **CLP designs its representation for both compression and efficient
 
 ## Slide 6
 
-**Express the path, preserve the type.**
+**Carry query intent into specialized execution.**
 
 Time: 2:00. Speaker: Jack.
 
 **Purpose**
 
-Bridge Ding's storage explanation to a query the audience can read. Explain how today's connector supplies known expression types and preserves field/type intent despite Presto's lack of an engine-level Variant type, then carry that exact query into execution.
+Bridge Ding's storage explanation to the information specialized execution needs: paths, stored types, and predicates. Use Presto's typed UDF interface as the concrete implementation, then carry that exact query into the CLP–Velox execution walkthrough.
 
 **Suggested slide content**
 
-- **Today:** Presto has no engine-level Variant type. UDFs bundled with the CLP connector provide typed access to dynamic fields.
-- **Execution:** planning rewrites these calls into typed references and pushes supported filters to CLP.
-- **Preserve intent:** the path and stored type reach the specialized scan.
+- **Express:** identify the field path, stored type, and predicate.
+- **Preserve:** carry that information through planning to the specialized scan.
+- **In Presto today:** bundled UDFs become typed references and supported scan filters.
 
 After identifying `error.code` as one relevant path, inspect its integer errors:
 
@@ -217,11 +229,11 @@ Suggested visual: Highlight each accessor and trace “Path + stored type → ty
 
 **Suggested narration**
 
-> Presto does not yet support an engine-level Variant type. CLP therefore provides typed access to dynamic fields through user-defined functions bundled with the connector.
+> A specialized reader needs more than a request to return records. It needs to know which paths, stored types, and predicates the query targets. Preserving that intent lets CLP use the representation Ding just explained.
 >
-> Presto needs known expression types during planning, even though our records do not share one fixed table schema. Here, `CLP_GET_BIGINT` identifies both a field path and the stored type we want. During planning, the connector rewrites that call into a typed column reference and pushes the supported predicate down to CLP.
+> Presto is our concrete host system. It needs known expression types during planning and does not yet support an engine-level Variant type, so the connector provides typed access through bundled user-defined functions. Here, `CLP_GET_BIGINT` identifies a field path and the stored type we want. Planning rewrites the call into a typed column reference and pushes the supported predicate to CLP.
 >
-> These functions preserve the field path and stored type through planning so the scan can use them. We'll return to what a future Variant interface should preserve after showing how this executes and deploys.
+> The function syntax is one implementation. The broader requirement is that the reader receives enough information to choose its specialized execution path.
 >
 > First, let's follow this query into CLP and Velox.
 
@@ -229,7 +241,7 @@ Suggested visual: Highlight each accessor and trace “Path + stored type → ty
 
 **Preserve specialized scans. Feed typed vectors into Velox.**
 
-Time: 2:30. Speaker: Jack.
+Time: 3:00. Speaker: Jack.
 
 **Purpose**
 
@@ -237,16 +249,20 @@ Answer the central VeloxCon question: what does this representation enable at th
 
 **Suggested slide content**
 
-- **CLP's execution engine:** schema pruning, template matching, filtering, and selective column scans.
-- **Velox execution:** processes returned vectors, evaluates remaining expressions, and executes joins and aggregations.
-- **Presto:** plans and coordinates distributed execution, including exchanges and global aggregation across workers.
+- **Before materialization — CLP:** prune schema groups, match templates, and filter encoded values.
+- **At the boundary — typed vectors:** decode and materialize the values needed downstream.
+- **After the boundary — Velox:** evaluate remaining expressions, join other sources, and aggregate.
+
+Presto plans and coordinates this execution across workers.
+
+Key message: **Reduce work from storage access through vector materialization.**
 
 Suggested visual: Build the diagram in two stages.
 
-1. Label the two execution regions “CLP specialized execution” and “Velox general-purpose execution.” Follow the running query through CLP schema/template filtering → required values materialized into typed Velox vectors → partial aggregation → exchange → final aggregation. Show the result beside the final operator.
+1. Draw a “Presto Native worker” boundary containing “CLP specialized execution (connector)” feeding typed vectors into “Velox general-purpose execution.” Keep object storage outside the worker. Follow the running query through CLP schema/template filtering → required values materialized into typed Velox vectors → partial aggregation. Show exchanges between worker boundaries and final aggregation on a receiving worker, with the result beside the final operator.
 2. Add another connector's source and a join as an extension of the example, demonstrating how CLP results participate in broader relational execution.
 
-Keep file pruning as a small annotation for eligible metadata predicates. Leave the fresh-snapshot/consolidation diagram in backup B6. The main visual should make the boundary between specialized scans and general-purpose execution clear.
+Label the materialization arrow “Required values → typed vectors; not automatically zero-copy.” For the running query, highlight the `service` values needed for grouping; error codes and messages are evaluated by CLP and need not be reconstructed as output fields. Keep file pruning as a small annotation for eligible metadata predicates. Leave the fresh-snapshot/consolidation diagram in backup B6. The main visual should make the boundary between specialized scans and general-purpose execution clear.
 
 Result for the four illustrative records:
 
@@ -258,11 +274,15 @@ This answers one targeted question. The payments record uses another path, and t
 
 **Suggested narration**
 
-> CLP includes its own execution engine alongside its archive format and compression. This integration connects CLP's specialized execution with Velox's general-purpose execution.
+> This integration connects CLP's specialized execution with Velox's general-purpose execution. CLP's execution runs through the connector inside each Presto Native worker and feeds typed vectors into the worker's Velox pipeline.
 >
-> Let's follow the query. CLP uses the schema tree to select the integer `error.code` columns, matches the message pattern against templates, and filters the relevant encoded values.
+> Let's follow the query. CLP uses the schema tree to select the integer `error.code` columns, matches the message pattern against templates, and filters the relevant encoded values. The goal is to reduce work from storage access through vector materialization—not just to accept changing schemas.
 >
 > Only the required values from matching records are materialized into typed Velox vectors. This is the important boundary: CLP uses its schema and template knowledge before materialization, when those optimizations are available to the specialized reader.
+>
+> For this query, Velox needs the service values to group the matching rows. It does not need the original messages or error codes as output fields, because CLP has already evaluated those filters. If a query requests them, or leaves expressions for Velox to evaluate, the reader must supply the required values too.
+>
+> CLP columns and Velox vectors are different representations. Moving between them can require decoding and materialization; columnar storage does not automatically imply zero-copy execution. The benefit is doing the specialized work before that conversion and passing on only what the rest of the query needs.
 >
 > Velox then evaluates remaining expressions and runs ordinary relational operators. Workers compute partial counts; Presto coordinates the exchange and final aggregation across workers.
 >
@@ -276,17 +296,17 @@ This answers one targeted question. The payments record uses another path, and t
 
 **Ship the connector independently.**
 
-Time: 2:00. Speaker: Jack.
+Time: 1:30. Speaker: Jack.
 
 **Purpose**
 
-Explain how the execution path becomes an independently packaged connector that can be deployed. Place this after the scan walkthrough so opaque handles and native plugins solve a concrete integration problem, and show the reusable contribution to Presto Native.
+Explain how the execution path becomes an independently packaged connector that can be deployed. Keep the serialization explanation brief so the reusable Presto Native contribution supports, rather than displaces, the CLP–Velox execution story.
 
 **Suggested slide content**
 
 - **Before:** Presto Native connectors required source-tree integration.
 - **Now:** the coordinator and native workers load separately packaged connector plugins.
-- **The bridge:** connector-owned codecs carry handles across the Java/C++ boundary.
+- **The bridge:** the plugin interprets its own scan instructions.
 
 Suggested visual:
 
@@ -304,29 +324,25 @@ Below the diagram: **CLP is the first connector to use this path end to end. Req
 
 **Suggested narration**
 
-> We have shown how CLP's scans feed Velox execution. But making that work was only part of the integration challenge. We also wanted to ship and deploy the connector independently.
+> We also wanted to ship this specialized execution independently. Presto's Java coordinator already supported plugins, but native connectors required source-tree integration.
 >
-> Presto's Java coordinator already supported connector plugins. On the native side, however, connector-specific handle structures, decoding logic, and registration required integration into the source tree.
+> Working with Tim Meehan and the Presto community, we introduced a plugin path where the native plugin interprets its own scan instructions. The host no longer needs compiled-in knowledge of those connector-specific handles.
 >
-> Handles describe things such as the table, selected columns, and the work assigned to a worker. Previously, the native engine needed compiled-in knowledge of those connector-specific structures.
+> The connector ships as a Java JAR and a native shared library, loaded at startup. Its scans run inside the worker and feed the Velox pipeline. CLP is the first connector to use this path end to end; the required changes shipped in Presto 0.299 and are available to other connectors.
 >
-> Working with Tim Meehan and the Presto community, we introduced a plugin path where the connector owns that encoding and decoding. The coordinator passes opaque handles, and the native plugin interprets them.
->
-> The connector ships as a Java JAR and a native shared library, loaded at startup. CLP is the first connector to use this path end to end, and the required changes shipped in Presto 0.299. Other connectors can use the same mechanism.
->
-> The plugin makes specialized execution deployable. The next question is how SQL should express these searches once Presto supports Variant.
+> The plugin makes specialized execution deployable. Now, what should an engine interface preserve so different readers can use their own optimizations?
 
 Key message: **A new storage format can bring its specialized scans into Presto without embedding its connector implementation in the engine's source trees.**
 
 ## Slide 9
 
-**Let type intent survive from SQL to the scan**
+**What should an engine preserve for specialized readers?**
 
 Time: 2:00. Speaker: Jack.
 
 **Purpose**
 
-Turn the working typed-access example into requirements for a future engine interface. Explain why paths, stored-type selection, and explicit conversion must survive planning, then hand back to Ding with the question of how an agent discovers what to request.
+Turn the working typed-access example into interface requirements relevant to other Velox-based systems and formats. Use future Presto Variant support as one application, then hand back to Ding with the question of how an agent discovers what to request.
 
 **Suggested slide content**
 
@@ -334,11 +350,11 @@ Turn the working typed-access example into requirements for a future engine inte
 - **Stored types:** select integer values without automatically converting other types.
 - **Explicit conversion:** request coercion when the query needs it.
 
-Suggested visual: Reuse `CLP_GET_BIGINT('error.code') = 504` from the running query. Contrast “Select stored integers” with “Convert values to integers” as two different requests, without inventing future SQL syntax. Trace path + stored type + conversion intent → planner → connector → scan. Label this as requirements for a future Variant interface.
+Suggested visual: Reuse `CLP_GET_BIGINT('error.code') = 504` from the running query. Contrast “Select stored integers” with “Convert values to integers” as two different requests, without inventing future SQL syntax. Trace path + stored type + conversion intent → planner → connector → scan. Label this as engine-to-reader interface requirements, with “Future Presto Variant support” as one application.
 
 **Suggested narration**
 
-> Today's typed functions carry a field path and stored type into the scan. A future Variant interface should preserve that ability while making dynamic data easier to query.
+> The interface question goes beyond this connector. A reader can exploit specialized representations only if the engine preserves the query's meaning through planning. Today's CLP functions demonstrate one way to carry that information; future Presto Variant support is one place to make it easier to express.
 >
 > Selecting values stored as integers is a different request from converting strings or floating-point values into integers. Both are useful, but the engine needs to keep that distinction through planning so the connector can choose the appropriate access path.
 >
@@ -597,7 +613,7 @@ Takeaway: **The prototype demonstrates composition. Performance benefits remain 
 
 **Purpose**
 
-Use the OpenZL-inspired experiment to explain why searchable storage must evaluate encoding choices against query costs as well as size. Complement B7's container-composition lesson with an encoding tradeoff that makes CLP's compression-and-search design goal tangible.
+Use the OpenZL-inspired experiment to explain why searchable storage must evaluate encoding choices against query costs as well as size. Extend that lesson to layout and access patterns on local and remote storage, connecting compression to the complete search path.
 
 **Suggested slide content**
 
@@ -605,7 +621,7 @@ Use the OpenZL-inspired experiment to explain why searchable storage must evalua
 - CLP adapted it into a native encoding candidate, using Zstd without an OpenZL dependency.
 - On one MongoDB sample, the complete archive became **10.0% smaller**.
 - Several selective queries became slower; SQL-process peak memory increased.
-- Encoding selection should consider how the data will be searched, as well as its compressed size.
+- Search cost also depends on layout, ordering, seeks, forward reads, and remote requests.
 
 Suggested visual: Contrast two representations of a numeric column:
 
@@ -616,11 +632,15 @@ Suggested visual: Contrast two representations of a numeric column:
 
 Below the comparison: “Sample archive: 636.6 kB → 572.7 kB. Smaller storage did not mean uniformly cheaper queries.” Label this as a Rust CLP/DuckDB experiment, not an Uber or Velox measurement.
 
-Takeaway: **CLP designs its representation for both compression and efficient search. An encoding must be evaluated for both.**
+Takeaway: **CLP designs its representation for both compression and efficient search—from storage access through query execution.**
 
 **Suggested narration**
 
 > OpenZL helped us discover a better combination of familiar techniques. We incorporated that combination into CLP and obtained a smaller archive. But some queries became slower: a dictionary of changes is less directly useful for searching absolute values. This is why searchable storage must evaluate an encoding by the query work it enables or introduces.
+>
+> The same principle extends to storage access. Layout and ordering determine which bytes we fetch, whether we seek or read forward, and how soon we can stop. Those choices have different costs on local disks and remote object storage such as S3. Reading a little extra sequentially may cost less than making many small remote requests; selective range access can avoid unnecessary reads elsewhere.
+>
+> OpenZL provides compression machinery that can participate in this design. CLP also addresses how the stored data is located, fetched, and searched. These are design considerations beyond our local experiment, not measured S3 results or a claim that today's encoding selector models all these costs.
 
 ### Production measurement scope
 
