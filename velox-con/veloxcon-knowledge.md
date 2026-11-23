@@ -1,6 +1,14 @@
 # VeloxCon China 2026 talk knowledgebase
 
-This knowledgebase captures the discussion through November 18, 2026. It supports a joint talk by Ding Yuan and Jack Luo about CLP compression and search, integration with Presto and Velox, production deployments, and data interfaces for AI agents. The slide structure is a proposal, not a finalized deck.
+This knowledgebase captures the discussion through November 22, 2026. It supports a joint talk by Ding Yuan and Jack Luo about CLP compression and search, integration with Presto and Velox, production deployments, and data interfaces for AI agents. The slide structure is a proposal, not a finalized deck.
+
+## Current revision — observability-first opening, November 22, 2026
+
+Ding requested introducing CLP as a data format and query engine for the breadth of observability data, including logs, metrics, and session logs, with Uber as one example rather than the opening. The user approved this direction. This revision supersedes earlier dated references to an Uber-led, 11-slide sequence; those sections record the evolution of the proposal, not the current ordering.
+
+Slide 2 now shows illustrative log, metric-observation, and session-event records. Explain dynamic structure without asserting that every log or metric lacks a fixed schema. Slide 3 introduces CLP's three goals before the existing timeout example; slide 4 focuses on grouping. Slide 5 acknowledges numeric encodings and uses templates as the concrete text example, rather than suggesting that templates explain compression of every observability field. These examples illustrate the target workload, not separate measured deployment claims for every signal type.
+
+Uber moves to slide 9, after plugin integration and before future interfaces. Its compression and latency figures remain scoped to Uber logs. The main deck is now 12 slides: slides 2, 6, and 10 have 1:00, 1:30, and 1:30 respectively; slide 7 retains three minutes. Total speaking time remains 18 minutes with Ding → Jack → Ding handoffs and nine minutes per speaker. The two-minute Q&A reservation is unchanged.
 
 ## Event and presentation requirements
 
@@ -31,13 +39,13 @@ The approved Velox framing is: **With an appropriate representation, evolving se
 
 Do not claim dynamic data was previously unsuitable for Velox. CLP's internal typed columns map naturally to typed results, but are not themselves Velox vectors and do not imply zero-copy. The plugin is a Presto Native connector extension path integrating with Velox execution, not a generic Velox plugin architecture. Uber provides production evidence for the combined system; its results do not isolate benefits from vector mapping alone.
 
-Include suggested spoken narration alongside slide bullets and visuals as each section is reviewed. The Uber opening and investigation slide, including their narration and transitions, are approved and recorded in the slide proposal. The investigation uses four records to introduce changing paths, mixed types, and repeated message text before explaining the implementation.
+Include suggested spoken narration alongside slide bullets and visuals as each section is reviewed. The current opening introduces CLP as a data format and query engine for observability data, with examples spanning logs, metrics, and session records. Uber is a later production case study. The investigation uses four records to introduce changing paths, mixed types, and repeated message text before explaining the implementation.
 
 **The structure CLP discovers during compression also helps eliminate query work and can help agents decide what to query next.**
 
-Open with Uber's production results and ask: **“What lets those five workers avoid examining almost all that data?”** Follow one timeout investigation immediately afterward. Its records have error codes at different nested paths, mixed value types, and repeating messages with changing request IDs. These properties connect the agent workload to the storage and engine problems without a separate background lecture.
+Open with the observability workload: records have structure, but fields and types can vary across producers and events. Introduce CLP's compression-and-search goals, then follow one timeout investigation as a concrete example. Its four records connect changing paths, mixed types, and recurring text to schema grouping and specialized execution. Do not imply that all logs or metrics are inherently semi-structured.
 
-The approved progression is **production result → investigation → schema grouping and templates → typed SQL → CLP scans and Velox execution → plugin integration → future engine interface → agent discovery**. Schema grouping is the central reveal: structural metadata identifies relevant typed columns and can eliminate entire groups before scanning values. Templates provide a second concrete example of representation reducing both storage and query work.
+The approved progression is **observability workload → CLP and one investigation → schema grouping and encodings → typed SQL → CLP scans and Velox execution → plugin integration → Uber production example → future engine interface → agent discovery**. Schema grouping explains how structural metadata identifies relevant typed columns and eliminates groups. Templates illustrate one encoding for recurring text, alongside the broader role of typed encodings for numeric observations and other values.
 
 The two blogs contribute complementary material:
 
@@ -46,7 +54,7 @@ The two blogs contribute complementary material:
 
 Reuse the same records and SQL query across the main slides. Explain when a query deliberately narrows from unknown error paths to one discovered path; do not imply a fixed-path SQL expression searches all paths. All examples are illustrative, not a measured benchmark workload.
 
-The proposal now has 11 main slides totaling 18 minutes. Ding presents the production motivation, investigation, schema grouping, and templates in slides 1–5 (7 minutes). Jack traces typed access, physical execution, deployment, and future Variant in slides 6–9 (8½ minutes). Ding returns for agent discovery and the closing in slides 10–11 (2½ minutes). The two handoffs are confirmed; timing and the two-minute Q&A allocation remain provisional.
+The proposal now has 12 main slides totaling 18 minutes. Ding presents the observability motivation, CLP introduction, investigation, schema grouping, and encodings in slides 1–5 (6½ minutes). Jack covers typed access, physical execution, deployment, Uber results, and future engine interfaces in slides 6–10 (9 minutes). Ding returns for agent discovery and closing in slides 11–12 (2½ minutes). The Ding → Jack → Ding handoffs remain; each speaker has nine minutes overall. Timing and the two-minute Q&A allocation remain provisional.
 
 Move detailed ingestion/freshness mechanics and Alibaba/Parquet comparisons into backup. Keep the fresh-snapshot versus consolidated-archive distinction in the architecture diagram. The audience already knows dynamic-schema systems; demonstrate CLP's mechanism and scope without claiming those capabilities are exclusive to CLP.
 
@@ -142,7 +150,7 @@ Use “native connector plugin architecture” rather than the broader “first 
 
 These results describe the Uber CLP deployment in the source blogs.
 
-Slide 2 preparation reference: the published [Presto integration blog](https://prestodb.io/blog/2026/11/11/one-lakehouse-many-file-formats-plugging-clp-into-presto/) supports deployment scale, storage reduction, query fleet, and latency. The agent-query share comes from the deployment material, not that public citation. The five workers serve queries, not ingestion, and the reported latency does not mean scanning a petabyte per query. Keep other deployment identities unnamed. These source and scope notes belong here rather than in slide 2's three-section proposal.
+Slide 9 preparation reference: the published [Presto integration blog](https://prestodb.io/blog/2026/11/11/one-lakehouse-many-file-formats-plugging-clp-into-presto/) supports deployment scale, storage reduction, query fleet, and latency. The agent-query share comes from the deployment material, not that public citation. The five workers serve queries, not ingestion, and the reported latency does not mean scanning a petabyte per query. Keep other deployment identities unnamed. These source and scope notes belong here rather than in slide 9's three-section proposal.
 
 | Measure | Figure and scope |
 | --- | --- |
@@ -413,7 +421,7 @@ Jack confirmed firsthand that CLP-S development began independently around 2022 
 
 ## Slide preparation notes
 
-Moved from the slide proposal to keep each slide focused on purpose, on-screen content, and narration. These notes preserve technical scope and supporting sources for preparation. Slide 2's source and scope notes are under [Production evidence and scope](#production-evidence-and-scope).
+Moved from the slide proposal to keep each slide focused on purpose, on-screen content, and narration. These notes preserve technical scope and supporting sources for preparation. Slide 9's source and scope notes are under [Production evidence and scope](#production-evidence-and-scope).
 
 ### Slide 3
 
@@ -439,15 +447,15 @@ Speaker note: The example omits time/service restrictions for readability; do no
 
 Speaker note: Loading occurs at startup, not arbitrary hot reload. Credit Tim Meehan and the Presto community alongside YScope and Uber. Keep serialization details in backup.
 
-### Slide 9
+### Slide 10
 
 Speaker note: These current CLP expressions illustrate the requirement, not proposed standard Variant syntax. Such semantics should work across schema-specific tables, wide column layouts, and binary representations. Syntax alone does not guarantee pushdown. The engineering question is how the engine preserves this information so each format can use its best access path.
 
-### Slide 10
+### Slide 11
 
 Speaker note: Agents already issue production SQL queries today. Proposed `SCHEMA()`, `PATTERN()`, and `SEMANTIC()` interfaces are not a deployed API claim. Metadata for an archive describes candidate structure; determining exactly which schemas or patterns occur in an arbitrarily filtered result may require query execution. Do not claim measured agent accuracy or token savings.
 
-### Slide 11
+### Slide 12
 
 Speaker note: Close the opening question: selective execution helps explain the small query fleet; the production result also includes metastore pruning and eligible TopN optimizations. It is not a benchmark attributing all gains to one mechanism. Avoid claiming that semi-structured data was previously unsuitable for Velox; the audience includes engineers already working on dynamic-schema systems.
 

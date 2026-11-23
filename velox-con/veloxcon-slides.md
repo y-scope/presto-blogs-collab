@@ -1,8 +1,8 @@
 # Proposed English slide content
 
-Working proposal for the joint VeloxCon China 2026 talk. All slide-facing text is English. The 11 main slides total 18 minutes, leaving 2 minutes for Q&A. The speaker split is confirmed: Ding presents slides 1–5, Jack presents slides 6–9, and Ding returns for slides 10–11. Timing remains provisional, currently allocating 9½ minutes to Ding and 8½ minutes to Jack. Facts, sources, scope, biographies, and open decisions are recorded in the [knowledgebase](veloxcon-knowledge.md).
+Working proposal for the joint VeloxCon China 2026 talk. All slide-facing text is English. The 12 main slides total 18 minutes, leaving 2 minutes for Q&A. The speaker split is confirmed: Ding presents slides 1–5, Jack presents slides 6–10, and Ding returns for slides 11–12. Timing remains provisional, currently allocating 9 minutes to Ding and 9 minutes to Jack. Facts, sources, scope, biographies, and open decisions are recorded in the [knowledgebase](veloxcon-knowledge.md).
 
-Story: **Production result → one investigation → schema grouping and templates → typed SQL and physical execution → plugin integration → future engine interface → agent discovery.**
+Story: **Observability workload → CLP and one investigation → schema grouping and encodings → typed SQL and physical execution → plugin integration → Uber production example → future engine interface → agent discovery.**
 
 Central Velox narrative: **With an appropriate representation, evolving semi-structured data can fit naturally into typed, vectorized execution. Preserving the format's intelligence at the scan boundary makes that integration efficient.**
 
@@ -25,7 +25,7 @@ Time: 0:30. Speaker: Ding.
 
 **Purpose**
 
-Introduce the speakers and the practical question: how to compress and query large volumes of records whose fields change. Establish the problem before asking the audience to adopt the term “semi-structured,” then lead directly into production evidence.
+Introduce CLP as a data format and query engine for observability data. Establish the broad workload before selecting one investigation or production deployment as an example.
 
 **Suggested slide content**
 
@@ -35,36 +35,39 @@ Introduce the speakers and the practical question: how to compress and query lar
 
 **Suggested narration**
 
-> AI agents increasingly investigate problems through logs, events, and traces. These records have structure—but different services report different fields, and those fields change over time. How do we compress and query that data efficiently at petabyte scale?
+> AI agents investigate systems through logs, metrics, and session records. These records capture different kinds of evidence, and their fields can change across services and over time. How do we store and analyze that data efficiently?
 >
-> I'm Ding, presenting with Jack. We're co-founders of YScope. We'll show how CLP connects specialized compression and search with Presto and Velox, starting with Uber.
+> I'm Ding, presenting with Jack. We're co-founders of YScope. We'll introduce CLP as a data format and query engine for observability data, then show how it works with Presto and Velox.
 
 ## Slide 2
 
-**A petabyte a day. Five Velox (Presto Native) query workers.**
+**Observability data has structure—but not always one fixed schema.**
 
-Time: 1:30. Speaker: Ding.
+Time: 1:00. Speaker: Ding.
 
 **Purpose**
 
-Give the audience a concrete reason to care through Uber's scale, storage savings, and query fleet. Present the result before the mechanisms so the rest of the talk answers how it is possible, with agent usage establishing the workload's relevance.
+Make the workload broader than application logs or one deployment. Show logs, metric observations, and session events as concrete structured records, then explain why their varying fields and types motivate a shared representation and query approach.
 
 **Suggested slide content**
 
-- Uber ingests approximately 25 PB of logs each month; CLP reduces storage by about 97%.
-- Five Presto Native workers serve thousands of daily queries.
-- Mean response time is roughly 2 seconds; 99% finish within 26 seconds.
-- Agents issue more than half of CLP queries at Uber.
+| Observability record | Illustrative content | What can vary |
+| --- | --- | --- |
+| Log event | `{"service":"checkout","error":{"code":504},"message":"request 9f2c1e7a timed out"}` | Error paths, value types, message text |
+| Metric observation | `{"metric":"request_latency_ms","value":230,"attributes":{"service":"checkout","region":"east"}}` | Labels and attributes across producers |
+| Session event | `{"session_id":"s1","kind":"tool_result","tool":"lookup_order","result":{"status":"failed","reason":"dependency unavailable"}}` | Actions, tool inputs, and result structures |
 
-Suggested visual: Four large figures: ~1 PB/day, ~97% storage reduction, 5 query workers, ~2-second mean latency. Below them: “Thousands of queries per day. More than half initiated by AI agents.”
+**Each record has structure. Across producers and events, that structure can evolve.**
+
+Suggested visual: Three compact cards with colored fields rather than a dense table. Use the same colors for typed values and text as in the later CLP diagrams. These are illustrative record shapes, not a claim that CLP requires this JSON layout or that every observability dataset has a dynamic schema.
 
 **Suggested narration**
 
-> At Uber, CLP ingests roughly a petabyte of logs every day and reduces their storage footprint by about 97%. Five Presto Native workers serve thousands of daily queries, with an average response time of roughly two seconds. More than half of those queries come from AI agents.
+> A log event may contain an error code and a message. A metric observation has a numeric value and attributes identifying what was measured. A session can contain messages, actions, and tool results with different structures.
 >
-> We'll use Uber as our concrete example today. CLP also runs in much larger deployments at other hyperscalers and at the edge.
+> Each record has structure. But producers can add attributes, use different paths, or change value types. That is the semi-structured workload we mean here. Some datasets do have a fixed schema; we do not require every log or metric to be dynamic.
 >
-> What lets those five workers avoid examining almost all that data? Let's follow one investigation.
+> CLP's goal is to represent and query this range of observability data efficiently. Let's use a timeout investigation to explain the mechanisms.
 
 ## Slide 3
 
@@ -74,9 +77,17 @@ Time: 1:30. Speaker: Ding.
 
 **Purpose**
 
-Make changing paths, mixed types, and repeated text visible in four understandable records. Establish a running investigation that connects representation, SQL, execution, and agent discovery, avoiding a new example at every stage.
+Introduce CLP's connected storage and execution goals, then make changing paths, mixed types, and repeated text visible in four understandable records. Establish a running investigation that connects representation, SQL, execution, and agent discovery, avoiding a new example at every stage.
 
 **Suggested slide content**
+
+**CLP: a data format and query engine for observability data.**
+
+- Represent evolving fields and preserve stored types.
+- Compress recurring structure, text, and values.
+- Reduce storage access, decoding, and query work.
+
+Suggested reveal: Show these three goals briefly, then replace them with the running example below.
 
 The agent's question: **“Which services are timing out, and what do their failures have in common?”**
 
@@ -97,11 +108,11 @@ Suggested visual: Highlight the two integer paths, the string-valued code, and t
 
 **Suggested narration**
 
-> An agent is investigating timeouts across several services. It starts with a question, but it may not know which fields contain the evidence.
+> CLP designs storage and execution together. It discovers structure during ingestion, compresses recurring patterns, and uses that representation to reduce query work.
+>
+> To see how, consider an agent investigating timeouts across several services. It starts with a question, but it may not know which fields contain the evidence.
 >
 > Here, checkout reports an error under `error.code`, while payments nests it under `response.error.code`. Even within checkout, the code can be an integer or a string. Meanwhile, these request messages repeat the same text around a changing ID.
->
-> These properties extend beyond application logs. We encounter them in traces, metrics with evolving attributes, and agent sessions or tool-call records.
 >
 > How do we store these changing records compactly and search them efficiently? Let's start with how CLP organizes them.
 
@@ -113,19 +124,9 @@ Time: 2:00. Speaker: Ding.
 
 **Purpose**
 
-Establish that CLP's contribution extends beyond flexible schemas: it designs storage and execution together for compact storage and efficient search. Use schema grouping as the first concrete mechanism, showing its benefits for typed access, pruning, and polymorphism before discussing how those columns reach Velox.
+Explain the first mechanism behind CLP's storage and query goals: grouping records by observed schema. Show its benefits for typed access, pruning, and polymorphism using the log example; the same grouping principle applies to other observability records.
 
 **Suggested slide content**
-
-**CLP is a storage and query system for semi-structured data.** It combines a columnar archive format, compression, and specialized execution.
-
-Opening frame: **CLP designs storage and execution together for semi-structured data.**
-
-- **Represent evolving data:** discover schemas and preserve stored types.
-- **Store it compactly:** encode recurring structure, templates, and values.
-- **Search it efficiently:** skip irrelevant data and reduce fetching, decoding, and materialization.
-
-Then reveal schema grouping as the first mechanism. Replace the opening bullets with the grouping diagram and its three benefits, rather than displaying both lists together:
 
 1. **Known schemas, typed scans.** Each internal table has a fixed schema recorded during ingestion. Queries use that metadata to locate typed columns.
 2. **Schema-based pruning.** Skip tables whose paths or types cannot satisfy the predicate.
@@ -137,8 +138,6 @@ Key message: **No predefined schema required. No per-record schema discovery at 
 
 **Suggested narration**
 
-> CLP is a storage and query system for semi-structured data. Handling changing schemas is only the starting point. It also has to store the data compactly and make it efficient to search. The representation determines what we can skip, which bytes we fetch, and what we must decode. CLP therefore designs its storage and execution together. Let's start with how it organizes the records.
->
 > The incoming data does not need a predefined schema, but that does not mean its schema remains unknown until query time. CLP discovers the structure during ingestion and records it explicitly.
 >
 > Records with the same schema go into the same internal table. Each table therefore has a known, fixed schema and typed columns. At query time, the reader uses that schema rather than navigating individual JSON objects to discover their structure. The archive's schema tree records the paths and types and lets the reader locate the corresponding tables and columns.
@@ -155,11 +154,13 @@ Time: 1:30. Speaker: Ding.
 
 **Purpose**
 
-Show why columnar organization alone is only part of CLP's design: recurring text can also become shared storage and shared search work. Together with schema grouping, this establishes the compression-and-search principle and gives Jack a concrete representation to connect to SQL execution.
+Explain that typed columns can use encodings suited to their contents, then use recurring text as the concrete example of shared storage and shared search work. Together with schema grouping, this establishes the compression-and-search principle and gives Jack a concrete representation to connect to SQL execution.
 
 **Suggested slide content**
 
-Reuse the two messages:
+Different columns have different patterns: numeric values can use numeric encodings; recurring text can use templates and encoded variables.
+
+Text example—reuse the two messages:
 
 ```text
 request 9f2c1e7a timed out
@@ -185,9 +186,9 @@ Suggested visual: Two messages become one template entry plus encoded variable v
 
 **Suggested narration**
 
-> Grouping gives us typed columns. But strings inside those columns still contain a lot of repetition.
+> Grouping gives us typed columns. Their contents have different patterns: numeric observations can benefit from numeric encodings, while text can contain recurring structure. Here we will focus on text, which appears in logs and many session records.
 >
-> These two messages describe the same event. Only the request ID changes. CLP separates the recurring text, which we call a string shape or template, from the variable values. Each record stores a template ID and its encoded variables, preserving the original message.
+> These two messages share the same event pattern. Only the request ID changes. CLP separates the recurring text, which we call a string shape or template, from the variable values. Each record stores a template ID and its encoded variables, preserving the original message.
 >
 > This helps compression, and it also changes how we search. For “request anything timed out,” we match the pattern against the template dictionary. We then scan the relevant columns for matching template IDs, instead of repeatedly matching the text of distinct messages.
 >
@@ -203,7 +204,7 @@ Key message: **CLP designs its representation for both compression and efficient
 
 **Carry query intent into specialized execution.**
 
-Time: 2:00. Speaker: Jack.
+Time: 1:30. Speaker: Jack.
 
 **Purpose**
 
@@ -330,15 +331,42 @@ Below the diagram: **CLP is the first connector to use this path end to end. Req
 >
 > The connector ships as a Java JAR and a native shared library, loaded at startup. Its scans run inside the worker and feed the Velox pipeline. CLP is the first connector to use this path end to end; the required changes shipped in Presto 0.299 and are available to other connectors.
 >
-> The plugin makes specialized execution deployable. Now, what should an engine interface preserve so different readers can use their own optimizations?
+> The plugin makes specialized execution deployable. Let's look at Uber as one production example of this integration.
 
 Key message: **A new storage format can bring its specialized scans into Presto without embedding its connector implementation in the engine's source trees.**
 
 ## Slide 9
 
+**A petabyte a day. Five Velox (Presto Native) query workers.**
+
+Time: 1:30. Speaker: Jack.
+
+**Purpose**
+
+Validate the architecture after explaining how it works and deploys. Use Uber as one concrete production example, with results scoped to its log workload rather than defining CLP's overall observability scope.
+
+**Suggested slide content**
+
+- Uber ingests approximately 25 PB of logs each month; CLP reduces storage by about 97%.
+- Five Presto Native workers serve thousands of daily queries.
+- Mean response time is roughly 2 seconds; 99% finish within 26 seconds.
+- Agents issue more than half of CLP queries at Uber.
+
+Suggested visual: Four large figures: ~1 PB/day, ~97% storage reduction, 5 query workers, ~2-second mean latency. Below them: “Thousands of queries per day. More than half initiated by AI agents.”
+
+**Suggested narration**
+
+> Uber is one production example of the integration we have just described. There, CLP ingests roughly a petabyte of logs every day and reduces their storage footprint by about 97%. Five Presto Native workers serve thousands of daily queries, with an average response time of roughly two seconds. More than half of those queries come from AI agents.
+>
+> These measurements describe Uber's log workload. CLP also runs in much larger deployments at other hyperscalers and at the edge.
+>
+> These results reflect the combined system, including archive selection and specialized scans. With the production path established, what should engine interfaces preserve so other readers and workloads can benefit?
+
+## Slide 10
+
 **What should an engine preserve for specialized readers?**
 
-Time: 2:00. Speaker: Jack.
+Time: 1:30. Speaker: Jack.
 
 **Purpose**
 
@@ -364,7 +392,7 @@ Suggested visual: Reuse `CLP_GET_BIGINT('error.code') = 504` from the running qu
 
 Handoff to Ding: “These interfaces let an agent express what it wants to find. But how does it discover which fields, types, and patterns are available? Ding will bring us back to the investigation we started with.”
 
-## Slide 10
+## Slide 11
 
 **Help agents discover what to ask.**
 
@@ -407,7 +435,7 @@ Suggested visual: Use the original four records in an illustrative three-step wo
 
 Key message: **The structure used to accelerate execution can also guide the investigation.**
 
-## Slide 11
+## Slide 12
 
 **Dynamic data. Typed execution. Specialized scans.**
 
